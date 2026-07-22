@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>TurtleBot3 Controller</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <!-- Navigation Bar -->
+    <nav class="navbar">
+        <div class="nav-brand">
+            <span class="robot-icon">&#x1F916;</span>
+            <span>TurtleBot3</span>
+        </div>
+        <div class="nav-status">
+            <span id="connection-dot" class="status-dot disconnected"></span>
+            <span id="connection-text">Disconnected</span>
+        </div>
+        <div class="nav-tabs">
+            <button class="nav-tab active" data-page="connection">Connect</button>
+            <button class="nav-tab" data-page="teleop" disabled>Control</button>
+            <button class="nav-tab" data-page="lidar" disabled>LiDAR</button>
+            <button class="nav-tab" data-page="mapping" disabled>Map</button>
+            <button class="nav-tab" data-page="navigation" disabled>Navigate</button>
+            <button class="nav-tab" data-page="voice" disabled>Voice</button>
+            <button class="nav-tab" data-page="faces">Faces</button>
+            <button class="nav-tab" data-page="sound">Sound</button>
+            <button class="nav-tab" data-page="test">Test</button>
+        </div>
+    </nav>
+
+    <!-- ═══ Connection Page ═══ -->
+    <div id="page-connection" class="page active">
+        <div class="connection-container">
+            <div class="connection-card">
+                <div class="card-icon">&#x1F916;</div>
+                <h1>TurtleBot3 Waffle Pi</h1>
+                <p class="subtitle">Connect to your robot's ROS2 bridge</p>
+
+                <div class="form-group">
+                    <label for="robot-host">Robot Hostname</label>
+                    <input type="text" id="robot-host" value="localhost" placeholder="e.g., robot.local">
+                </div>
+                <div class="form-group">
+                    <label for="robot-port">Rosbridge Port</label>
+                    <input type="number" id="robot-port" value="9090" placeholder="9090">
+                </div>
+
+                <button id="btn-connect" class="btn btn-primary btn-lg">
+                    <span class="btn-text">Connect</span>
+                    <span class="btn-spinner hidden"></span>
+                </button>
+
+                <div id="connection-message" class="message hidden"></div>
+
+                <div class="demo-divider">
+                    <span>or try without a robot</span>
+                </div>
+                <button id="btn-connect-demo" class="btn btn-sim btn-lg" style="width:100%">
+                    &#x1F3AE; Run Demo
+                </button>
+                <p class="demo-hint">Simulates Auto Map with a virtual room</p>
+
+                <div class="info-box">
+                    <h3>Prerequisites</h3>
+                    <ul>
+                        <li>TurtleBot3 powered on and connected to network</li>
+                        <li>ROS2 Humble running on the robot</li>
+                        <li>Rosbridge suite launched:
+                            <code>ros2 launch rosbridge_server rosbridge_websocket_launch.xml</code>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ Teleop Control Page ═══ -->
+    <div id="page-teleop" class="page">
+        <div class="teleop-container">
+            <div class="teleop-header">
+                <h2>Manual Control</h2>
+                <div class="velocity-display">
+                    <div class="vel-item">
+                        <span class="vel-label">Linear</span>
+                        <span id="linear-vel" class="vel-value">0.00</span>
+                        <span class="vel-unit">m/s</span>
+                    </div>
+                    <div class="vel-item">
+                        <span class="vel-label">Angular</span>
+                        <span id="angular-vel" class="vel-value">0.00</span>
+                        <span class="vel-unit">rad/s</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="dpad-container">
+                <div class="dpad">
+                    <button class="dpad-btn dpad-up" data-direction="forward" title="Forward (W)">
+                        <svg viewBox="0 0 24 24"><path d="M12 4l-8 8h5v8h6v-8h5z"/></svg>
+                    </button>
+                    <button class="dpad-btn dpad-left" data-direction="left" title="Turn Left (A)">
+                        <svg viewBox="0 0 24 24"><path d="M4 12l8-8v5h8v6h-8v5z"/></svg>
+                    </button>
+                    <button class="dpad-btn dpad-center" id="btn-stop" title="Stop (Space)">
+                        STOP
+                    </button>
+                    <button class="dpad-btn dpad-right" data-direction="right" title="Turn Right (D)">
+                        <svg viewBox="0 0 24 24"><path d="M20 12l-8-8v5H4v6h8v5z"/></svg>
+                    </button>
+                    <button class="dpad-btn dpad-down" data-direction="backward" title="Backward (S)">
+                        <svg viewBox="0 0 24 24"><path d="M12 20l8-8h-5V4H9v8H4z"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="speed-control">
+                <label>Speed</label>
+                <input type="range" id="speed-slider" min="1" max="10" value="5">
+                <span id="speed-value">50%</span>
+            </div>
+
+            <div class="keyboard-hint">
+                Use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> keys or <kbd>Space</kbd> to stop
+            </div>
+
+            <!-- Gamepad Section -->
+            <div class="gamepad-section">
+                <div class="gamepad-status" id="gamepad-status">
+                    <span class="gamepad-icon">&#x1F3AE;</span>
+                    <span id="gamepad-label">No gamepad detected</span>
+                    <span id="gamepad-dot" class="status-dot disconnected"></span>
+                </div>
+                <div id="gamepad-visual" class="gamepad-visual hidden">
+                    <div class="stick-container">
+                        <div class="stick-label">Left Stick (Move)</div>
+                        <div class="stick-ring" id="stick-left-ring">
+                            <div class="stick-dot" id="stick-left-dot"></div>
+                        </div>
+                    </div>
+                    <div class="stick-container">
+                        <div class="stick-label">Right Stick (Turn)</div>
+                        <div class="stick-ring" id="stick-right-ring">
+                            <div class="stick-dot" id="stick-right-dot"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tray Servo Section -->
+            <div class="servo-section">
+                <h3 class="servo-title">Tray</h3>
+                <div class="servo-controls">
+                    <button id="btn-tray-open" class="btn btn-primary" title="Open Tray">
+                        &#x1F4E6; Open Tray
+                    </button>
+                    <button id="btn-tray-close" class="btn btn-secondary" title="Close Tray">
+                        Close Tray
+                    </button>
+                </div>
+                <div class="servo-status">
+                    Tray: <span id="tray-state-label">Closed</span>
+                </div>
+            </div>
+
+            <!-- Head Servo Section (ESP32) -->
+            <div class="servo-section">
+                <h3 class="servo-title">Head (ESP32)</h3>
+                <div class="servo-controls">
+                    <button id="btn-head-forward" class="btn btn-servo" title="Turn head left">
+                        &#x25C0; Left
+                    </button>
+                    <button id="btn-head-center" class="btn btn-servo-stop" title="Centre head">
+                        &#x25CF; Centre
+                    </button>
+                    <button id="btn-head-reverse" class="btn btn-servo" title="Turn head right">
+                        &#x25B6; Right
+                    </button>
+                </div>
+                <div class="servo-status">
+                    Head: <span id="head-state-label">Centred</span>
+                </div>
+            </div>
+
+            <!-- Manual / Calibration Section (raw continuous-rotation motor) -->
+            <div class="servo-section">
+                <h3 class="servo-title">Manual / Calibration (GPIO 16)</h3>
+                <div class="servo-controls">
+                    <button id="btn-servo-forward" class="btn btn-servo" title="Servo Forward">
+                        &#x25B2; Forward
+                    </button>
+                    <button id="btn-servo-stop" class="btn btn-servo-stop" title="Servo Stop">
+                        &#x25A0; Stop
+                    </button>
+                    <button id="btn-servo-reverse" class="btn btn-servo" title="Servo Reverse">
+                        &#x25BC; Reverse
+                    </button>
+                </div>
+                <div class="servo-status">
+                    Servo: <span id="servo-state-label">Stopped</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ LiDAR Page ═══ -->
+    <div id="page-lidar" class="page">
+        <div class="lidar-container">
+
+            <div class="lidar-toolbar">
+                <h2>LiDAR Radar</h2>
+                <div class="toolbar-actions">
+                    <button id="btn-lidar-start" class="btn btn-primary">&#x1F4E1; Start LiDAR</button>
+                    <button id="btn-lidar-stop" class="btn btn-danger" disabled>Stop</button>
+                </div>
+            </div>
+
+            <div class="lidar-body">
+                <!-- Radar canvas -->
+                <div class="lidar-radar-wrap">
+                    <canvas id="lidar-canvas"></canvas>
+                    <div id="lidar-placeholder" class="placeholder">
+                        <div class="placeholder-icon">&#x1F6F8;</div>
+                        <p>Click Start LiDAR to begin</p>
+                        <p class="placeholder-sub">Streams live laser scan from the robot</p>
+                    </div>
+                </div>
+
+                <!-- Stats panel -->
+                <div class="lidar-stats">
+                    <div class="lidar-stat-card" id="lidar-boundary-status-card">
+                        <span class="stat-label">Boundary Scan</span>
+                        <span class="stat-value" id="lidar-boundary-status">Idle</span>
+                    </div>
+                    <div class="lidar-stat-card">
+                        <span class="stat-label">Closest Object</span>
+                        <span class="stat-value danger" id="lidar-min-dist">-- m</span>
+                    </div>
+                    <div class="lidar-stat-card">
+                        <span class="stat-label">Farthest Reading</span>
+                        <span class="stat-value" id="lidar-max-dist">-- m</span>
+                    </div>
+                    <div class="lidar-stat-card">
+                        <span class="stat-label">Valid Points</span>
+                        <span class="stat-value" id="lidar-points">--</span>
+                    </div>
+                    <div class="lidar-stat-card">
+                        <span class="stat-label">Scan Rate</span>
+                        <span class="stat-value" id="lidar-hz">-- Hz</span>
+                    </div>
+                    <div class="lidar-stat-card">
+                        <span class="stat-label">Max Range</span>
+                        <span class="stat-value" id="lidar-range">-- m</span>
+                    </div>
+
+                    <div class="lidar-legend">
+                        <div class="legend-title">Colour Scale</div>
+                        <div class="legend-bar"></div>
+                        <div class="legend-labels">
+                            <span>Close</span>
+                            <span>Far</span>
+                        </div>
+                        <div class="legend-items">
+                            <span class="legend-dot" style="background:#ff3b5c"></span><span>0 m</span>
+                            <span class="legend-dot" style="background:#ff9500"></span><span>2 m</span>
+                            <span class="legend-dot" style="background:#00e5b0"></span><span>6 m</span>
+                        </div>
+                    </div>
+
+                    <div class="lidar-legend" style="margin-top:8px">
+                        <div class="legend-title">Boundary Map</div>
+                        <div class="legend-items">
+                            <span class="legend-dot" style="background:#ffffff"></span><span>Wall / boundary</span>
+                            <span class="legend-dot" style="background:rgba(255,200,50,0.5)"></span><span>Moving object</span>
+                        </div>
+                    </div>
+
+                    <div class="lidar-hint-box">
+                        <div class="hint-title">&#x2139; How to use</div>
+                        <ul>
+                            <li>Arrow = robot front direction</li>
+                            <li>Rings = 1 m increments</li>
+                            <li>Red flash = obstacle &lt; 0.5 m</li>
+                            <li>Ghost trail shows scan history</li>
+                            <li>Walls build up over ~60 s scanning</li>
+                            <li>Bright white = confirmed boundary</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ═══ Mapping Page ═══ -->
+    <div id="page-mapping" class="page">
+        <div class="mapping-container">
+            <div class="mapping-toolbar">
+                <h2>SLAM Mapping</h2>
+                <div class="toolbar-actions">
+                    <button id="btn-auto-map" class="btn btn-accent">&#x1F680; Auto Map</button>
+                    <button id="btn-stop-automap" class="btn btn-danger hidden">Stop Auto Map</button>
+                    <button id="btn-sim-demo" class="btn btn-sim">&#x1F3AE; Demo</button>
+                    <button id="btn-stop-sim" class="btn btn-danger hidden">Stop Demo</button>
+                    <span class="toolbar-divider"></span>
+                    <button id="btn-start-mapping" class="btn btn-primary">Start Mapping</button>
+                    <button id="btn-stop-mapping" class="btn btn-secondary" disabled>Stop Mapping</button>
+                    <button id="btn-save-map" class="btn btn-secondary" disabled>Save Map</button>
+                    <button id="btn-load-map" class="btn btn-secondary" title="Load saved map and switch to localization mode">&#x1F4C2; Load Map</button>
+                    <button id="btn-set-pose" class="btn btn-secondary" title="Click on the map to set the robot's pose estimate">&#x1F4CD; Set Pose</button>
+                    <button id="btn-auto-relocalize" class="btn btn-secondary hidden" title="Spin in place so the localizer can converge">&#x1F501; Auto-Relocalize</button>
+                    <span id="loc-status-badge" class="badge badge-muted hidden">Localization: idle</span>
+                    <button id="btn-toggle-3d" class="btn btn-secondary active-3d">2D View</button>
+                    <span class="toolbar-divider"></span>
+                    <button id="btn-auto-explore" class="btn btn-accent">Auto-Explore</button>
+                    <button id="btn-stop-explore" class="btn btn-danger hidden">Stop Explore</button>
+                    <button id="btn-camera-toggle" class="btn btn-secondary">&#x1F4F7; Camera</button>
+                    <button id="btn-detect-toggle" class="btn btn-secondary">&#x1F916; Detect</button>
+                    <span class="toolbar-divider"></span>
+                    <div class="shell-picker" id="robot-shell-picker" role="radiogroup" aria-label="Robot skin">
+                        <span class="shell-picker-label">&#x1F916; Skin</span>
+                        <div class="shell-options">
+                            <button type="button" class="shell-opt active" data-shell="default" title="TurtleBot3 Waffle Pi" role="radio" aria-checked="true">
+                                <span class="shell-emoji">&#x1F916;</span>
+                                <span class="shell-name">TurtleBot</span>
+                            </button>
+                            <button type="button" class="shell-opt" data-shell="bb8" title="BB-8 (Star Wars)" role="radio" aria-checked="false">
+                                <span class="shell-emoji">&#x26BD;</span>
+                                <span class="shell-name">BB-8</span>
+                            </button>
+                            <button type="button" class="shell-opt" data-shell="r2d2" title="R2-D2 (Star Wars)" role="radio" aria-checked="false">
+                                <span class="shell-emoji">&#x1F535;</span>
+                                <span class="shell-name">R2-D2</span>
+                            </button>
+                            <button type="button" class="shell-opt" data-shell="minimal" title="Minimal arrow" role="radio" aria-checked="false">
+                                <span class="shell-emoji">&#x27A4;</span>
+                                <span class="shell-name">Minimal</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="map-viewport">
+                <!-- 2D canvas view -->
+                <canvas id="map-canvas" width="800" height="600"></canvas>
+                <!-- 3D Three.js view (hidden until toggled) -->
+                <div id="map-3d-container"></div>
+                <div class="map-overlay">
+                    <div class="map-info">
+                        <span id="map-resolution">Resolution: --</span>
+                        <span id="map-size">Size: --</span>
+                    </div>
+                    <div class="map-controls" id="map-2d-controls">
+                        <button class="map-ctrl-btn" id="btn-zoom-in" title="Zoom In">+</button>
+                        <button class="map-ctrl-btn" id="btn-zoom-out" title="Zoom Out">−</button>
+                        <button class="map-ctrl-btn" id="btn-zoom-fit" title="Fit to View">⊡</button>
+                    </div>
+                    <div class="map-controls" id="map-3d-controls" style="display:none">
+                        <span style="font-size:10px;color:rgba(152,152,168,0.6);padding:4px 8px">
+                            Drag to rotate &nbsp;·&nbsp; Scroll to zoom &nbsp;·&nbsp; Right-drag to pan
+                        </span>
+                    </div>
+                </div>
+                <!-- Camera Feed Panel (toggle via button) -->
+                <div id="camera-panel" class="camera-panel hidden">
+                    <div class="camera-header">
+                        <span>&#x1F4F7; Camera Feed</span>
+                        <button id="btn-camera-close" class="camera-close-btn">&times;</button>
+                    </div>
+                    <div class="camera-body">
+                        <img id="camera-feed" class="camera-feed" alt="Camera Feed">
+                        <canvas id="detect-overlay" class="detect-overlay"></canvas>
+                    </div>
+                    <div id="detect-bar" class="detect-bar hidden"></div>
+                    <div id="camera-placeholder-inner" class="camera-placeholder">
+                        No camera data
+                    </div>
+                </div>
+                <div id="mapping-placeholder" class="placeholder">
+                    <div class="placeholder-icon">&#x1F5FA;</div>
+                    <p>Start SLAM mapping to see the room map here</p>
+                    <p class="placeholder-sub">Make sure SLAM Toolbox is launched on the robot</p>
+                </div>
+            </div>
+
+            <div class="mapping-status">
+                <span id="robot-pos">Robot: (0.00, 0.00)</span>
+                <div id="explore-panel" class="explore-panel hidden">
+                    <span id="explore-state-badge" class="badge badge-accent">Exploring</span>
+                    <span id="explore-info">Frontiers: 0 | Explored: 0</span>
+                    <span id="explore-time">0s</span>
+                </div>
+                <span id="mapping-state" class="badge">Idle</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ Navigation Page ═══ -->
+    <div id="page-navigation" class="page">
+        <div class="navigation-container">
+            <div class="nav-toolbar">
+                <h2>Navigation</h2>
+                <div class="toolbar-actions">
+                    <button class="btn tool-btn active" id="tool-waypoint" data-tool="waypoint">
+                        &#x1F4CD; Waypoint
+                    </button>
+                    <button class="btn tool-btn" id="tool-zone" data-tool="zone">
+                        &#x1F6AB; Restrict Zone
+                    </button>
+                    <button class="btn tool-btn" id="tool-select" data-tool="select">
+                        &#x1F446; Select
+                    </button>
+                </div>
+                <div class="toolbar-actions">
+                    <button id="btn-start-nav" class="btn btn-primary" disabled>Start Navigation</button>
+                    <button id="btn-patrol" class="btn btn-secondary" disabled>Patrol</button>
+                    <button id="btn-cancel-nav" class="btn btn-danger" disabled>Cancel</button>
+                    <button id="btn-clear-all" class="btn btn-secondary">Clear All</button>
+                </div>
+            </div>
+
+            <div class="nav-viewport">
+                <canvas id="nav-canvas" width="800" height="600"></canvas>
+                <div class="map-overlay">
+                    <div class="map-controls">
+                        <button class="map-ctrl-btn" id="btn-nav-zoom-in" title="Zoom In">+</button>
+                        <button class="map-ctrl-btn" id="btn-nav-zoom-out" title="Zoom Out">−</button>
+                        <button class="map-ctrl-btn" id="btn-nav-zoom-fit" title="Fit to View">⊡</button>
+                    </div>
+                </div>
+                <div id="nav-placeholder" class="placeholder">
+                    <div class="placeholder-icon">&#x1F9ED;</div>
+                    <p>Load a map first from the Mapping tab</p>
+                    <p class="placeholder-sub">Then set waypoints and restricted zones here</p>
+                </div>
+            </div>
+
+            <div class="nav-sidebar">
+                <div class="sidebar-section">
+                    <h3>Waypoints <span id="waypoint-count" class="badge">0</span></h3>
+                    <ul id="waypoint-list" class="item-list"></ul>
+                    <div class="save-route-bar">
+                        <input type="text" id="route-name-input" placeholder="Route name..." class="route-input">
+                        <button id="btn-save-route" class="btn btn-primary btn-sm" disabled>Save Route</button>
+                    </div>
+                </div>
+                <div class="sidebar-section">
+                    <h3>Saved Routes <span id="route-count" class="badge">0</span></h3>
+                    <ul id="route-list" class="item-list"></ul>
+                    <div id="no-routes-msg" class="empty-msg">No saved routes yet</div>
+                </div>
+                <div class="sidebar-section">
+                    <h3>Patrol Mode</h3>
+                    <div class="patrol-controls">
+                        <div class="patrol-row">
+                            <label>Loops</label>
+                            <input type="number" id="patrol-loops" value="0" min="0" class="patrol-input" title="0 = infinite">
+                            <span class="patrol-hint">0 = infinite</span>
+                        </div>
+                        <div class="patrol-row">
+                            <button id="btn-patrol-start" class="btn btn-primary btn-sm" disabled>Start Patrol</button>
+                            <button id="btn-patrol-stop" class="btn btn-danger btn-sm" disabled>Stop Patrol</button>
+                        </div>
+                        <div id="patrol-status-display" class="patrol-status hidden">
+                            <span class="patrol-indicator"></span>
+                            <span id="patrol-status-text">Idle</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="sidebar-section">
+                    <h3>Restricted Zones <span id="zone-count" class="badge">0</span></h3>
+                    <ul id="zone-list" class="item-list"></ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ Voice Page ═══ -->
+    <div id="page-voice" class="page">
+        <div class="sound-container">
+            <div class="sound-header">
+                <h2>Voice Assistant</h2>
+                <span id="voice-availability-badge" class="sound-badge sound-badge-offline">Checking&hellip;</span>
+            </div>
+
+            <div class="sound-grid">
+                <div class="sound-card sound-card-wide" style="align-items:center;text-align:center">
+                    <div class="sound-card-title">Push to Talk</div>
+                    <div class="sound-card-body" style="justify-content:center">
+                        <button id="btn-voice-talk" class="btn btn-primary sound-btn" style="min-width:180px">&#x1F3A4; Hold to Talk</button>
+                    </div>
+                    <div id="voice-status" class="sound-status">Idle</div>
+                    <div class="sound-card-hint">Press and hold, speak, then release. Your voice streams to the PC for transcription + reply.</div>
+                </div>
+
+                <div class="sound-card sound-card-wide">
+                    <div class="sound-card-title">Conversation</div>
+                    <div id="voice-log" class="voice-log"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ Faces Page ═══ -->
+    <div id="page-faces" class="page">
+        <div class="sound-container">
+            <div class="sound-header">
+                <h2>Face Recognition</h2>
+                <span id="faces-availability-badge" class="sound-badge sound-badge-offline">Checking&hellip;</span>
+            </div>
+
+            <div class="sound-card" style="margin-bottom:1rem">
+                <div class="sound-card-title">Enroll a Person</div>
+                <form id="faces-enroll-form" class="sound-card-body" style="flex-direction:column;align-items:stretch;gap:0.6rem">
+                    <input type="text" id="face-name-input" placeholder="Name (e.g. Praveen)" class="route-input">
+                    <input type="file" id="face-file-input" accept="image/*" multiple>
+                    <button type="submit" id="btn-face-enroll" class="btn btn-primary sound-btn">Enroll Photo(s)</button>
+                </form>
+                <div id="faces-enroll-status" class="sound-status"></div>
+                <div class="sound-card-hint">Upload 1-3 clear front-facing photos per person. The robot's camera will match live faces against this roster.</div>
+            </div>
+
+            <div id="faces-grid" class="annotate-grid"></div>
+        </div>
+    </div>
+
+    <!-- ═══ Sound Page ═══ -->
+    <div id="page-sound" class="page">
+        <div class="sound-container">
+            <div class="sound-header">
+                <h2>Sound</h2>
+                <div id="sound-device-badge" class="sound-badge sound-badge-offline">No device</div>
+            </div>
+
+            <div class="sound-grid">
+
+                <!-- Speaker card -->
+                <div class="sound-card">
+                    <div class="sound-card-title">Speaker</div>
+                    <div class="sound-card-body">
+                        <button id="btn-beep" class="btn btn-primary sound-btn">Play Test Beep</button>
+                        <button id="btn-playback" class="btn btn-secondary sound-btn" disabled>Play Last Recording</button>
+                    </div>
+                    <div class="sound-card-hint">Plays through 3.5mm jack on the Realtek adapter</div>
+                </div>
+
+                <!-- Microphone card -->
+                <div class="sound-card">
+                    <div class="sound-card-title">Microphone</div>
+                    <div class="sound-card-body">
+                        <button id="btn-record" class="btn btn-primary sound-btn">Record 3 sec</button>
+                        <div id="record-status" class="sound-status"></div>
+                    </div>
+                    <div class="sound-meter-wrap">
+                        <div class="sound-meter-label">Level</div>
+                        <div class="sound-meter-track">
+                            <div id="mic-level-bar" class="sound-meter-fill" style="width:0%"></div>
+                        </div>
+                        <span id="mic-level-num" class="sound-meter-num">0</span>
+                    </div>
+                    <div class="sound-card-hint">USB-C Realtek adapter — 48kHz stereo</div>
+                </div>
+
+                <!-- Loopback card -->
+                <div class="sound-card sound-card-wide">
+                    <div class="sound-card-title">Mic → Speaker Passthrough</div>
+                    <div class="sound-card-body">
+                        <button id="btn-loopback-start" class="btn btn-primary sound-btn">Start Passthrough</button>
+                        <button id="btn-loopback-stop" class="btn btn-danger sound-btn" disabled>Stop Passthrough</button>
+                    </div>
+                    <div id="loopback-status" class="sound-status">Inactive — speak into mic and hear through speaker</div>
+                    <div class="sound-meter-wrap" id="loopback-meter-wrap" style="display:none">
+                        <div class="sound-meter-label">Live level</div>
+                        <div class="sound-meter-track">
+                            <div id="loopback-level-bar" class="sound-meter-fill sound-meter-live" style="width:0%"></div>
+                        </div>
+                        <span id="loopback-level-num" class="sound-meter-num">0</span>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ Test Page ═══ -->
+    <div id="page-test" class="page">
+      <div class="test-container">
+        <h2 class="test-title">Component Tests</h2>
+        <div class="test-grid">
+
+          <!-- Servo -->
+          <div class="test-card">
+            <div class="test-card-header">
+              <span class="test-icon">⚙</span>
+              <h3>Servo</h3>
+              <span id="servo-status-badge" class="test-badge test-badge-unknown">Checking...</span>
+            </div>
+            <div class="test-card-body">
+              <div class="test-slider-wrap">
+                <input type="range" id="servo-slider" min="-100" max="100" value="0" class="test-slider">
+                <span id="servo-slider-val" class="test-slider-val">0</span>
+              </div>
+              <div class="test-btn-row">
+                <button class="test-btn" id="btn-servo-min">Min</button>
+                <button class="test-btn test-btn-primary" id="btn-servo-center">Center</button>
+                <button class="test-btn" id="btn-servo-max">Max</button>
+              </div>
+              <p id="servo-result" class="test-result"></p>
+            </div>
+          </div>
+
+          <!-- LiDAR -->
+          <div class="test-card">
+            <div class="test-card-header">
+              <span class="test-icon">◎</span>
+              <h3>LiDAR</h3>
+              <span id="lidar-status-badge" class="test-badge test-badge-unknown">Checking...</span>
+            </div>
+            <div class="test-card-body">
+              <p class="test-metric">Topic: <span id="lidar-topic">/scan</span></p>
+              <p class="test-metric">Rate: <span id="lidar-hz">—</span></p>
+              <button class="test-btn test-btn-primary" id="btn-lidar-check">Check Now</button>
+              <p id="lidar-result" class="test-result"></p>
+            </div>
+          </div>
+
+          <!-- Microphone -->
+          <div class="test-card">
+            <div class="test-card-header">
+              <span class="test-icon">♪</span>
+              <h3>Microphone</h3>
+              <span id="mic-status-badge" class="test-badge test-badge-unknown">Ready</span>
+            </div>
+            <div class="test-card-body">
+              <button class="test-btn test-btn-primary" id="btn-mic-record">Record 3s</button>
+              <button class="test-btn" id="btn-mic-play" disabled>Play Back</button>
+              <p id="mic-result" class="test-result"></p>
+            </div>
+          </div>
+
+          <!-- Pi Camera -->
+          <div class="test-card">
+            <div class="test-card-header">
+              <span class="test-icon">◉</span>
+              <h3>Pi Camera</h3>
+              <span id="cam-status-badge" class="test-badge test-badge-unknown">Checking...</span>
+            </div>
+            <div class="test-card-body">
+              <p class="test-metric">Device: <span id="cam-device">—</span></p>
+              <button class="test-btn test-btn-primary" id="btn-cam-check">Check Device</button>
+              <p id="cam-result" class="test-result"></p>
+            </div>
+          </div>
+
+          <!-- Head Servo -->
+          <div class="test-card">
+            <div class="test-card-header">
+              <span class="test-icon">&#x1F9ED;</span>
+              <h3>Head Servo</h3>
+              <span id="head-status-badge" class="test-badge test-badge-unknown">Checking...</span>
+            </div>
+            <div class="test-card-body">
+              <div class="test-slider-wrap">
+                <input type="range" id="head-slider" min="-100" max="100" value="0" class="test-slider">
+                <span id="head-slider-val" class="test-slider-val">0</span>
+              </div>
+              <div class="test-btn-row">
+                <button class="test-btn" id="btn-head-min">Left</button>
+                <button class="test-btn test-btn-primary" id="btn-head-center-test">Centre</button>
+                <button class="test-btn" id="btn-head-max">Right</button>
+              </div>
+              <p id="head-result" class="test-result"></p>
+            </div>
+          </div>
+
+          <!-- Voice AI -->
+          <div class="test-card">
+            <div class="test-card-header">
+              <span class="test-icon">&#x1F3A4;</span>
+              <h3>Voice AI</h3>
+              <span id="voice-status-badge" class="test-badge test-badge-unknown">Checking...</span>
+            </div>
+            <div class="test-card-body">
+              <p class="test-metric">STT: <span id="voice-stt-state">—</span></p>
+              <p class="test-metric">LLM: <span id="voice-llm-state">—</span></p>
+              <p class="test-metric">TTS: <span id="voice-tts-state">—</span></p>
+              <button class="test-btn test-btn-primary" id="btn-voice-check">Check Now</button>
+              <p id="voice-result" class="test-result"></p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ Annotation Modal ═══ -->
+    <div id="annotate-modal" class="annotate-modal hidden">
+        <div class="annotate-dialog">
+            <div class="annotate-header">
+                <h2>&#x1F50D; Detected Objects</h2>
+                <p class="annotate-subtitle">Review objects found during mapping. Mark each as <strong>Avoid</strong> (robot must steer clear) or <strong>Bypass</strong> (robot can pass near).</p>
+            </div>
+            <div id="annotate-grid" class="annotate-grid"></div>
+            <div class="annotate-footer">
+                <span id="annotate-summary"></span>
+                <button id="btn-annotate-save" class="btn btn-primary">Save &amp; Apply</button>
+                <button id="btn-annotate-close" class="btn btn-secondary">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Three.js for 3D map view (loaded from CDN, no install needed) -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <!-- Scripts -->
+    <script src="/static/js/app.js"></script>
+    <script src="/static/js/connection.js"></script>
+    <script src="/static/js/teleop.js"></script>
+    <script src="/static/js/gamepad.js"></script>
+    <script src="/static/js/lidar.js"></script>
+    <script src="/static/js/mapping3d.js"></script>
+    <script src="/static/js/explore.js"></script>
+    <script src="/static/js/camera.js"></script>
+    <script src="/static/js/automap.js"></script>
+    <script src="/static/js/annotate.js"></script>
+    <script src="/static/js/simulation.js"></script>
+    <script src="/static/js/mapping.js"></script>
+    <script src="/static/js/navigation.js"></script>
+    <script src="/static/js/servo.js"></script>
+    <script src="/static/js/sound.js"></script>
+    <script src="/static/js/voice.js"></script>
+    <script src="/static/js/faces.js"></script>
+    <script src="/static/js/test.js"></script>
+</body>
+</html>

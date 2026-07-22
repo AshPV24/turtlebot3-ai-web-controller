@@ -1,0 +1,20 @@
+fastapi>=0.115.0,<1.0
+uvicorn[standard]>=0.30.0,<1.0
+websockets>=13.0,<14.0
+roslibpy>=1.7.0,<2.0
+pydantic>=2.10.0,<3.0
+python-multipart>=0.0.12,<1.0
+numpy>=1.26,<3.0
+python-dotenv>=1.0.0,<2.0
+
+# Object detection (optional — Auto Map works without these)
+# pip install ultralytics opencv-python-headless
+
+# Face recognition (optional — enrollment/matching disabled without these)
+# pip install insightface onnxruntime
+
+# Voice AI — local speech-to-text (optional — transcription disabled without this)
+# pip install faster-whisper
+
+# Voice AI — ElevenLabs text-to-speech (optional — spoken replies disabled without this)
+# pip install elevenlabs
